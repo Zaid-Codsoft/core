@@ -500,8 +500,8 @@ def _create_handle_webhook(
         coordinator = coordinators_by_id[device_mac]
         coordinator.webhook_subscription_listener(True)
         context = data["context"]
-        if context["deviceType"] == ROBOT_VACUUM_K11_PRO:
-            # Keep the last battery reading when an event only reports activity.
+        if context["deviceType"] in (ROBOT_VACUUM_K11_PRO, "Plug Mini (EU)"):
+            # Keep the last readings when an event only reports partial status.
             context = (coordinator.data or {}) | context
         coordinator.async_set_webhook_data(context)
 

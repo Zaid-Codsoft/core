@@ -470,6 +470,94 @@ async def test_motion_sensor_light_webhook_updates_state(
     assert hass.states.get(light_entity_id).state == "on"
 
 
+async def test_plug_mini_eu_webhook_keeps_power_readings(
+    hass: HomeAssistant,
+    mock_list_devices: AsyncMock,
+    mock_get_status: AsyncMock,
+    mock_get_webook_configuration: AsyncMock,
+    mock_delete_webhook: AsyncMock,
+    mock_setup_webhook: AsyncMock,
+    hass_client_no_auth: ClientSessionGenerator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test a Plug Mini (EU) switch webhook keeps power readings and polling."""
+    await async_process_ha_core_config(
+        hass,
+        {"external_url": "https://example.com"},
+    )
+    mock_get_webook_configuration.return_value = {"urls": ["https://example.com"]}
+    mock_list_devices.return_value = [
+        Device(
+            deviceId="plug-mini-eu-1",
+            deviceName="plug-mini-eu-name-1",
+            deviceType="Plug Mini (EU)",
+            hubDeviceId="test-hub-id",
+        ),
+    ]
+    mock_get_status.return_value = {
+        "deviceId": "plug-mini-eu-1",
+        "switchStatus": 1,
+        "voltage": 230,
+        "power": 161.4,
+        "electricCurrent": 700,
+        "usedElectricity": 156639,
+    }
+    mock_delete_webhook.return_value = {}
+    mock_setup_webhook.return_value = {}
+
+    with patch(
+        "homeassistant.components.switchbot_cloud.PLATFORMS",
+        [Platform.SENSOR, Platform.SWITCH],
+    ):
+        entry = await configure_integration(hass)
+    assert entry.state is ConfigEntryState.LOADED
+
+    switch_entity_id = "switch.plug_mini_eu_name_1"
+    power_entity_id = "sensor.plug_mini_eu_name_1_power"
+    voltage_entity_id = "sensor.plug_mini_eu_name_1_voltage"
+    assert hass.states.get(switch_entity_id).state == "on"
+    assert hass.states.get(power_entity_id).state == "161.4"
+    assert hass.states.get(voltage_entity_id).state == "230"
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_START)
+    webhook_id = entry.data[CONF_WEBHOOK_ID]
+    client = await hass_client_no_auth()
+    await client.post(
+        f"/api/webhook/{webhook_id}",
+        json={
+            "eventType": "changeReport",
+            "eventVersion": "1",
+            "context": {
+                "deviceMac": "plug-mini-eu-1",
+                "deviceType": "Plug Mini (EU)",
+                "online": True,
+                "switchStatus": 0,
+                "timeOfSample": 1798814493469,
+            },
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.get(switch_entity_id).state == "off"
+    assert hass.states.get(power_entity_id).state == "161.4"
+    assert hass.states.get(voltage_entity_id).state == "230"
+
+    mock_get_status.return_value = {
+        "deviceId": "plug-mini-eu-1",
+        "switchStatus": 0,
+        "voltage": 231,
+        "power": 0,
+        "electricCurrent": 0,
+        "usedElectricity": 156640,
+    }
+    freezer.tick(DEFAULT_SCAN_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert hass.states.get(power_entity_id).state == "0"
+    assert hass.states.get(voltage_entity_id).state == "231"
+
+
 async def test_setup_entry_skips_webhook_without_external_url(
     hass: HomeAssistant,
     mock_list_devices,
