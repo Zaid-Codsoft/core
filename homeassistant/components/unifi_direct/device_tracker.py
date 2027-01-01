@@ -1,12 +1,14 @@
 """Support for UniFi AP Direct access as device tracker using Coordinator."""
 
+from datetime import datetime
 from typing import override
 
-from homeassistant.components.device_tracker import ScannerEntity
+from homeassistant.components.device_tracker import DEFAULT_CONSIDER_HOME, ScannerEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .coordinator import UniFiDirectConfigEntry, UniFiDirectDataUpdateCoordinator
 
@@ -49,12 +51,26 @@ class UniFiScannerEntity(
             connections={(dr.CONNECTION_NETWORK_MAC, mac)},
             name=device.get("hostname") or mac,
         )
+        self._last_seen: datetime | None = None
+        if mac in coordinator.data:
+            self._last_seen = dt_util.utcnow()
+
+    @callback
+    @override
+    def _handle_coordinator_update(self) -> None:
+        """Remember when the device was last seen by the AP."""
+        if self._mac in self.coordinator.data:
+            self._last_seen = dt_util.utcnow()
+        super()._handle_coordinator_update()
 
     @property
     @override
     def is_connected(self) -> bool:
-        """Return true if the device is connected to the AP."""
-        return self._mac in self.coordinator.data
+        """Return true if the device was seen within the consider home interval."""
+        return (
+            self._last_seen is not None
+            and dt_util.utcnow() - self._last_seen < DEFAULT_CONSIDER_HOME
+        )
 
     @property
     @override

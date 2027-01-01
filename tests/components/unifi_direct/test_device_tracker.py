@@ -1,5 +1,15 @@
 """Tests for UniFi AP Direct device tracker."""
 
+from datetime import timedelta
+from unittest.mock import MagicMock
+
+from freezegun.api import FrozenDateTimeFactory
+import pytest
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+
+from homeassistant.components.device_tracker import DEFAULT_CONSIDER_HOME
+from homeassistant.components.unifi_direct.coordinator import UPDATE_INTERVAL
+from homeassistant.const import STATE_HOME, STATE_NOT_HOME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_registry import EntityRegistry
@@ -46,3 +56,35 @@ async def test_device_tracker_entities_created(
         "AA:BB:CC:DD:EE:FF": {(dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:dd:ee:ff")},
         "11:22:33:44:55:66": {(dr.CONNECTION_NETWORK_MAC, "11:22:33:44:55:66")},
     }
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_device_tracker_consider_home(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_unifiap: MagicMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test a device missing from a poll stays home until consider_home passes."""
+    mock_config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = "device_tracker.my_phone"
+    assert hass.states.get(entity_id).state == STATE_HOME
+
+    mock_unifiap.return_value.get_clients.return_value = {
+        "11:22:33:44:55:66": {"ip": "192.168.1.101", "hostname": "my-laptop"},
+    }
+    freezer.tick(UPDATE_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id).state == STATE_HOME
+
+    freezer.tick(DEFAULT_CONSIDER_HOME - UPDATE_INTERVAL + timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id).state == STATE_NOT_HOME
