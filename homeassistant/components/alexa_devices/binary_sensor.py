@@ -63,32 +63,26 @@ DEPRECATED_BINARY_SENSORS: Final = (
     AmazonBinarySensorEntityDescription(
         key="bluetooth",
         entity_category=EntityCategory.DIAGNOSTIC,
-        translation_key="bluetooth",
         is_on_fn=lambda device, key, _: False,
     ),
     AmazonBinarySensorEntityDescription(
         key="babyCryDetectionState",
-        translation_key="baby_cry_detection",
         is_on_fn=lambda device, key, _: False,
     ),
     AmazonBinarySensorEntityDescription(
         key="beepingApplianceDetectionState",
-        translation_key="beeping_appliance_detection",
         is_on_fn=lambda device, key, _: False,
     ),
     AmazonBinarySensorEntityDescription(
         key="coughDetectionState",
-        translation_key="cough_detection",
         is_on_fn=lambda device, key, _: False,
     ),
     AmazonBinarySensorEntityDescription(
         key="dogBarkDetectionState",
-        translation_key="dog_bark_detection",
         is_on_fn=lambda device, key, _: False,
     ),
     AmazonBinarySensorEntityDescription(
         key="waterSoundsDetectionState",
-        translation_key="water_sounds_detection",
         is_on_fn=lambda device, key, _: False,
     ),
 )
